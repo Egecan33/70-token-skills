@@ -19,7 +19,7 @@ Checked 2026-12-05 on macOS with Python 3.11.5, Claude Code 2.1.331 and Codex 0.
 | Path | Result |
 | --- | --- |
 | `claude plugin validate .` | Passed |
-| Plugin install from GitHub (`claude plugin marketplace add Egecan33/egecan-skills`, then `ops@egecan-skills` and `router@egecan-skills`) in an empty configuration folder | Installed; the router found the catalog from the plugin cache |
+| Plugin install from GitHub (`claude plugin marketplace add Egecan33/70-token-skills`, then `ops@70-token-skills` and `router@70-token-skills`; repeated after the rename on 2026-12-12 with Claude Code 2.1.331) in an empty configuration folder | Installed; the router found the catalog from the plugin cache |
 | Fresh clone from GitHub | All CI checks pass; `install.py` linked the router, copied the RAG and ops packs, added the working agreement once and refused to add it twice |
 | `install.py router --project <dir>` | Installs into the project's own skills folder (fixed on this date: the flag used to be ignored for skills) |
 
