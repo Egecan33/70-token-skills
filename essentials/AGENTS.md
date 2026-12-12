@@ -1,4 +1,4 @@
-<!-- essentials:start v1 | https://github.com/Egecan33/egecan-skills | MIT -->
+<!-- essentials:start v1 | https://github.com/Egecan33/70-token-skills | MIT -->
 ## Working agreement
 
 Scale the ceremony to the risk. A typo needs no plan. A migration needs one.

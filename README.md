@@ -1,12 +1,12 @@
 <div align="center">
 
-# Egecan's Skills
+# 70-Token Skills
 
-**Agent skills that stay out of your context until you need them.**
+**30 agent skills. About 70 tokens of context.**
 
-The whole catalog on call for about 70 tokens of context: one router skill searches the catalog on disk and loads the single skill a task needs. Six packs cover everyday engineering, RAG, Kubernetes, CI, database migrations and workstation ops, web accessibility and security headers, evidence workflows and a one-agent game studio, with a short `AGENTS.md` working agreement on top. For Claude Code, Codex and any agent that reads `AGENTS.md` or Agent Skills.
+Egecan's Skills keeps one router skill in your context, about 70 tokens, and leaves the other 29 on disk until a task needs one. The router searches the catalog and loads that single skill. Six packs cover everyday engineering, RAG, Kubernetes, CI, database migrations and workstation ops, web accessibility and security headers, evidence workflows and a one-agent game studio, with a short `AGENTS.md` working agreement on top. For Claude Code, Codex and any agent that reads `AGENTS.md` or Agent Skills.
 
-[![validate](https://github.com/Egecan33/egecan-skills/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/Egecan33/egecan-skills/actions/workflows/validate.yml)
+[![validate](https://github.com/Egecan33/70-token-skills/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/Egecan33/70-token-skills/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0E5C8A)](LICENSE)
 [![Scripts: standard library only](https://img.shields.io/badge/scripts-standard%20library%20only-0E5C8A)](docs/AUTHORING.md#scripts)
 [![Format: Agent Skills](https://img.shields.io/badge/format-Agent%20Skills-4B5E64)](https://agentskills.io/specification)
@@ -33,7 +33,7 @@ This repository treats context as a budget.
 ### 1. One file
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Egecan33/egecan-skills/main/essentials/AGENTS.md >> AGENTS.md
+curl -fsSL https://raw.githubusercontent.com/Egecan33/70-token-skills/main/essentials/AGENTS.md >> AGENTS.md
 ```
 
 That adds [eight rules](#the-working-agreement) to your project's `AGENTS.md`. Codex, Cursor, Copilot and other tools read that file directly. If your Claude Code version does not, add a `CLAUDE.md` containing the single line `@AGENTS.md`.
@@ -41,8 +41,8 @@ That adds [eight rules](#the-working-agreement) to your project's `AGENTS.md`. C
 ### 2. The whole catalog for the price of one description
 
 ```sh
-git clone https://github.com/Egecan33/egecan-skills ~/.egecan-skills
-python3 ~/.egecan-skills/scripts/install.py router --apply
+git clone https://github.com/Egecan33/70-token-skills ~/.70-token-skills
+python3 ~/.70-token-skills/scripts/install.py router --apply
 ```
 
 This installs one skill, [`skill-router`](skills/skill-router/SKILL.md). When a task needs specialized work, it searches the catalog on disk and loads the one skill that fits. Add `--host codex` for Codex.
@@ -50,13 +50,13 @@ This installs one skill, [`skill-router`](skills/skill-router/SKILL.md). When a 
 ### 3. The packs you use every day
 
 ```sh
-python3 ~/.egecan-skills/scripts/install.py pack rag ops --apply
+python3 ~/.70-token-skills/scripts/install.py pack rag ops --apply
 ```
 
 In Claude Code you can install a pack as a plugin instead:
 
 ```text
-/plugin install rag --marketplace Egecan33/egecan-skills
+/plugin install rag --marketplace Egecan33/70-token-skills
 ```
 
 Pack names are `essentials`, `rag`, `ops`, `web`, `evidence`, `studio` and `router`. The installer is a dry run without `--apply`, links instead of copying so `git pull` updates everything, and never overwrites an existing folder. [Installation](docs/INSTALLATION.md) has the other options, including copying a single skill folder by hand.
@@ -64,8 +64,8 @@ Pack names are `essentials`, `rag`, `ops`, `web`, `evidence`, `studio` and `rout
 ### 4. Or with an installer you already have
 
 ```sh
-npx skills add Egecan33/egecan-skills
-gh skill install Egecan33/egecan-skills
+npx skills add Egecan33/70-token-skills
+gh skill install Egecan33/70-token-skills
 ```
 
 Both read this repository as it is and let you pick skills or packs for Claude Code, Codex, Cursor, Copilot and other agents.
@@ -75,7 +75,7 @@ Both read this repository as it is and let you pick skills or packs for Claude C
 <!-- budget:start -->
 | What you install | Always in context | Loaded only when used |
 | --- | ---: | --- |
-| `AGENTS.md` working agreement | ~351 tokens | nothing |
+| `AGENTS.md` working agreement | ~352 tokens | nothing |
 | Router mode: one skill that finds the rest | ~70 tokens | the router (~651) plus the one skill it picks |
 | Essentials pack, 6 skills | ~377 tokens | one skill, ~536 tokens typical, ~666 at most |
 | RAG pack, 6 skills | ~434 tokens | one skill, ~912 tokens typical, ~931 at most |

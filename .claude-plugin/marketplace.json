@@ -1,11 +1,11 @@
 {
-  "name": "egecan-skills",
+  "name": "70-token-skills",
   "owner": {
     "name": "Egecan Aktan",
     "url": "https://github.com/Egecan33"
   },
   "metadata": {
-    "description": "Agent skills that stay out of your context until they are needed.",
+    "description": "30 agent skills for about 70 tokens of context. One router skill finds and loads the right one on demand.",
     "version": "1.4.0"
   },
   "plugins": [

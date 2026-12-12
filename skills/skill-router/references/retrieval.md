@@ -20,7 +20,7 @@ A description is written in English for a host that reads it whole. A user may d
 
 ## How it is measured
 
-Routing queries are written by someone who has seen neither the skills nor the hints, then split in half by a hash of the query id. Changes are tuned on the dev half only. The reported numbers are the test half: how often the right skill is ranked first, how often it is in the top three, mean reciprocal rank, results by language, and each ranker alone against the fusion. Current numbers are in the repository README at https://github.com/Egecan33/egecan-skills#measured-routing and are recomputed in CI.
+Routing queries are written by someone who has seen neither the skills nor the hints, then split in half by a hash of the query id. Changes are tuned on the dev half only. The reported numbers are the test half: how often the right skill is ranked first, how often it is in the top three, mean reciprocal rank, results by language, and each ranker alone against the fusion. Current numbers are in the repository README at https://github.com/Egecan33/70-token-skills#measured-routing and are recomputed in CI.
 
 ## Limits
 

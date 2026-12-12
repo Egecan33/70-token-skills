@@ -1,5 +1,7 @@
 # Release scope
 
+**Rename (2026-12-12).** The repository is renamed from `Egecan33/egecan-skills` to `Egecan33/70-token-skills`, and the Claude Code marketplace name changes with it (`rag@70-token-skills`). GitHub redirects the old address. No skill or script changed.
+
 **1.4.0 (2026-12-06).** Four skills added, the existing scripts hardened, and the everyday skills sharpened.
 
 - New in the ops pack: `sql-migration-review` with `migration_lint.py` (17 checks for PostgreSQL migrations: long locks, rewrites, constraint scans, misplaced `CONCURRENTLY`, drops and renames) and `flaky-test-triage` with `flaky_report.py` (classifies tests across several JUnit XML reports and names the kind of flakiness the evidence fits).

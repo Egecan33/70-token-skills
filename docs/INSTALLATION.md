@@ -15,7 +15,7 @@ The current sizes are in the README's budget table.
 Append the block to your project's `AGENTS.md`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Egecan33/egecan-skills/main/essentials/AGENTS.md >> AGENTS.md
+curl -fsSL https://raw.githubusercontent.com/Egecan33/70-token-skills/main/essentials/AGENTS.md >> AGENTS.md
 ```
 
 From a checkout, `python3 scripts/install.py core --project <your-project> --apply` does the same and will not add it twice. If your Claude Code version does not read `AGENTS.md`, add a `CLAUDE.md` containing the single line `@AGENTS.md`.
@@ -23,8 +23,8 @@ From a checkout, `python3 scripts/install.py core --project <your-project> --app
 ## 2. Router mode
 
 ```sh
-git clone https://github.com/Egecan33/egecan-skills ~/.egecan-skills
-python3 ~/.egecan-skills/scripts/install.py router --apply
+git clone https://github.com/Egecan33/70-token-skills ~/.70-token-skills
+python3 ~/.70-token-skills/scripts/install.py router --apply
 ```
 
 This links `skill-router` into `~/.claude/skills/`. Add `--host codex` for `~/.agents/skills/`, `--project <folder>` to install into that project's own skills folder instead of your home folder, or `--dest <folder>` for any other location. The router finds the rest of the catalog through the link, and `git pull` in the checkout updates everything.
@@ -32,8 +32,8 @@ This links `skill-router` into `~/.claude/skills/`. Add `--host codex` for `~/.a
 ## 3. Packs
 
 ```sh
-python3 ~/.egecan-skills/scripts/install.py pack rag ops --apply
-python3 ~/.egecan-skills/scripts/install.py all --apply --host codex
+python3 ~/.70-token-skills/scripts/install.py pack rag ops --apply
+python3 ~/.70-token-skills/scripts/install.py all --apply --host codex
 ```
 
 Pack names: `essentials`, `rag`, `ops`, `web`, `evidence`, `studio`. Without `--apply` the command prints its plan and changes nothing. A destination that already exists is skipped, never overwritten. `--copy` makes standalone copies instead of links.
@@ -43,25 +43,25 @@ Pack names: `essentials`, `rag`, `ops`, `web`, `evidence`, `studio`. Without `--
 The repository is also a plugin marketplace with one plugin per pack:
 
 ```text
-/plugin install essentials --marketplace Egecan33/egecan-skills
-/plugin install rag --marketplace Egecan33/egecan-skills
-/plugin install ops --marketplace Egecan33/egecan-skills
-/plugin install evidence --marketplace Egecan33/egecan-skills
-/plugin install router --marketplace Egecan33/egecan-skills
+/plugin install essentials --marketplace Egecan33/70-token-skills
+/plugin install rag --marketplace Egecan33/70-token-skills
+/plugin install ops --marketplace Egecan33/70-token-skills
+/plugin install evidence --marketplace Egecan33/70-token-skills
+/plugin install router --marketplace Egecan33/70-token-skills
 ```
 
 If your version does not accept `--marketplace`, add the marketplace first:
 
 ```text
-/plugin marketplace add Egecan33/egecan-skills
-/plugin install rag@egecan-skills
+/plugin marketplace add Egecan33/70-token-skills
+/plugin install rag@70-token-skills
 ```
 
 The manifest passes `claude plugin validate`. See the validation record for what was and was not exercised.
 
 ### Other installers
 
-The layout is the conventional `skills/<name>/SKILL.md`, which is what `npx skills add Egecan33/egecan-skills` and similar tools look for. That path has not been tested from this repository.
+The layout is the conventional `skills/<name>/SKILL.md`, which is what `npx skills add Egecan33/70-token-skills` and similar tools look for. That path has not been tested from this repository.
 
 ### By hand
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 300" width="860" height="300" role="img" aria-labelledby="t d">
-  <title id="t">How Egecan's Skills keeps context small</title>
+  <title id="t">How 70-Token Skills keeps context small</title>
   <desc id="d">Two small items are always in context: the AGENTS.md working agreement and the skill-router description. The router searches the catalog on disk and loads one skill, with its script, only when a task needs it.</desc>
   <style>
     text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }

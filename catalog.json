@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "name": "egecan-skills",
+  "name": "70-token-skills",
   "version": "1.4.0",
   "packs": {
     "essentials": {

@@ -1,6 +1,6 @@
 # Türkçe kullanım rehberi
 
-Egecan's Skills, kodlama ajanları (Claude Code, Codex ve `AGENTS.md` ya da Agent Skills okuyan diğer araçlar) için bir skill kataloğudur. Temel fikri şu: kurulu her skill'in açıklaması her oturumda context'te durur ve yer kaplar. Bu repo o maliyeti küçük tutmak için tasarlandı.
+70-Token Skills (Egecan's Skills), kodlama ajanları (Claude Code, Codex ve `AGENTS.md` ya da Agent Skills okuyan diğer araçlar) için bir skill kataloğudur. Temel fikri şu: kurulu her skill'in açıklaması her oturumda context'te durur ve yer kaplar. Bu repo o maliyeti küçük tutmak için tasarlandı.
 
 ## Ne var?
 
@@ -24,20 +24,20 @@ En hafif seçenekten başlayın.
 **1. Yalnızca çalışma anlaşması**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Egecan33/egecan-skills/main/essentials/AGENTS.md >> AGENTS.md
+curl -fsSL https://raw.githubusercontent.com/Egecan33/70-token-skills/main/essentials/AGENTS.md >> AGENTS.md
 ```
 
 **2. Router modu.** Context'te yalnızca bir skill açıklaması durur, gerisi ihtiyaç olunca diskten yüklenir.
 
 ```sh
-git clone https://github.com/Egecan33/egecan-skills ~/.egecan-skills
-python3 ~/.egecan-skills/scripts/install.py router --apply
+git clone https://github.com/Egecan33/70-token-skills ~/.70-token-skills
+python3 ~/.70-token-skills/scripts/install.py router --apply
 ```
 
 **3. Paketler.** Her gün kullandığınız paketleri doğrudan kurun.
 
 ```sh
-python3 ~/.egecan-skills/scripts/install.py pack rag ops --apply
+python3 ~/.70-token-skills/scripts/install.py pack rag ops --apply
 ```
 
 Codex için `--host codex` ekleyin. `--apply` vermezseniz komut yalnızca ne yapacağını gösterir. Var olan bir klasörün üzerine asla yazmaz. Ayrıntılar [kurulum rehberinde](INSTALLATION.md).
@@ -45,7 +45,7 @@ Codex için `--host codex` ekleyin. `--apply` vermezseniz komut yalnızca ne yap
 Claude Code'da plugin olarak da kurabilirsiniz:
 
 ```text
-/plugin install rag --marketplace Egecan33/egecan-skills
+/plugin install rag --marketplace Egecan33/70-token-skills
 ```
 
 ## Kullanım
@@ -55,14 +55,14 @@ Skill'ler göreve göre kendiliğinden devreye girer. Adıyla çağırmak için 
 Scriptleri ajan olmadan da çalıştırabilirsiniz. Her skill klasöründe sentetik bir örnek girdi vardır:
 
 ```sh
-cd ~/.egecan-skills/skills/dockerfile-review
+cd ~/.70-token-skills/skills/dockerfile-review
 python3 scripts/dockerfile_lint.py assets/Dockerfile.bad
 ```
 
 Router'ı denemek için:
 
 ```sh
-python3 ~/.egecan-skills/skills/skill-router/scripts/route.py "pod sürekli yeniden başlıyor, exit code 137"
+python3 ~/.70-token-skills/skills/skill-router/scripts/route.py "pod sürekli yeniden başlıyor, exit code 137"
 ```
 
 ## Neler ölçüldü, neler ölçülmedi?
