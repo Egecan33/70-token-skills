@@ -392,6 +392,10 @@ evals/                 held-out routing queries and the evidence pack's behavior
 docs/                  authoring contract, design decisions, evaluation, validation record
 ```
 
+## Related
+
+[Design Conductor](https://github.com/Egecan33/design-conductor) routes between three design skill packs with a ruling for every place they disagree. [Migrate-Anything](https://github.com/Egecan33/migrate-anything), [Balance-Anything](https://github.com/Egecan33/balance-anything) and [Puzzle-Anything](https://github.com/Egecan33/puzzle-anything) each ship a skill that gives the agent a judge: the old system, a balance band, a solver.
+
 ## Contributing
 
 [The authoring contract](docs/AUTHORING.md) is one page and the validator enforces it. [Design decisions](docs/DESIGN.md) records why the repository looks the way it does, including what was turned down.
