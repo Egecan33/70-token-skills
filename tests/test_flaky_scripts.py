@@ -558,7 +558,7 @@ class ParsingTests(TempFiles):
         self.assertIn("consistent with a broken run", result["warnings"][0])
         self.assertEqual(analyze(run("pass"), run("pass"))["warnings"], [])
         self.assertEqual(analyze(run("pass", 4), run("fail", 4))["warnings"], [], "too few tests to call the run broken")
-        mostly_fine = suite(*[case(f"t{n}", "fail" if n < 5 else "pass") for n in range(12)])
+        mostly_fine = suite(*[case(f"t{n}", "fail" if n < 5 else "pass", cls=f"pkg.C{n % 4}") for n in range(12)])
         self.assertEqual(analyze(mostly_fine, run("pass"))["warnings"], [])
 
     def test_a_run_with_far_fewer_tests_is_flagged_whatever_its_failure_count(self):
@@ -900,6 +900,132 @@ class AdversarialTests(TempFiles):
         for message in ("runtime output differs", "checkout total wrong", "expected 'time' but got 'out'"):
             with self.subTest(message=message):
                 self.assertNotIn("timeout", hints_of(simple("pass", "fail", time="0.2", message=message), "t"))
+
+
+class RealReportTests(TempFiles):
+    """Shapes found in the CI reports of public projects, rebuilt as small synthetic input."""
+
+    def go(self, name, outcome="pass", text=""):
+        return case(name, outcome, cls="example.com/pkg", message="Failed", kind="", text=text)
+
+    def test_a_timeout_setting_in_the_text_is_not_a_timeout(self):
+        for message in ("Failed", "expected {ReadTimeout: null} got {ReadTimeout: 5}", '{"readTimeout": 5} differs',
+                        "dial connect_timeout=10 refused", "shutdown timeout is infinite"):
+            with self.subTest(message=message):
+                self.assertNotIn("timeout", hints_of(simple("pass", "fail", message=message), "t"))
+        for body in ("expected {ReadTimeout: null}", "connect_timeout=10", "Graceful shutdown timeout is infinite"):
+            with self.subTest(body=body):
+                self.assertNotIn("timeout", hints_of(simple("pass", "fail", message="Failed", text=body), "t"))
+        for body in ("Error: context deadline exceeded", "TimeoutError: page.click", "Timeout of 5000ms exceeded",
+                     "Exceeded timeout of 5000 ms for a test", "Timeout waiting for the broker"):
+            with self.subTest(body=body):
+                self.assertIn("timeout", hints_of(simple("pass", "fail", message="Failed", text=body), "t"))
+        for message in ("ReadTimeout: no answer from host", "connection timeout"):
+            with self.subTest(message=message):
+                self.assertIn("timeout", hints_of(simple("pass", "fail", message=message), "t"))
+
+    def test_a_parent_test_does_not_share_state_with_its_own_subtests(self):
+        red = suite(self.go("TestP", "fail"), self.go("TestP/a", "fail"))
+        result = analyze(red, suite(self.go("TestP"), self.go("TestP/a")))
+        self.assertNotIn("shared-state", hints_of(result, "TestP"))
+        self.assertNotIn("shared-state", hints_of(result, "TestP/a"))
+        siblings = suite(self.go("TestP", "fail"), self.go("TestP/a", "fail"), self.go("TestP/b", "fail"))
+        result = analyze(siblings, suite(self.go("TestP"), self.go("TestP/a"), self.go("TestP/b")))
+        self.assertIn("together with 1 other test ", hints_of(result, "TestP/a")["shared-state"]["evidence"])
+        self.assertNotIn("shared-state", hints_of(result, "TestP"))
+
+    def test_a_parent_that_only_fails_with_its_subtests_is_marked(self):
+        def run(red):
+            return suite(self.go("TestP", "fail"), *(self.go(f"TestP/{n}", "fail" if n == red else "pass") for n in "ab"))
+        result = analyze(run("a"), run("b"))
+        self.assertTrue(any("subtest" in note for note in test_of(result, "TestP")["notes"]))
+        self.assertEqual(test_of(result, "TestP/a")["notes"], [])
+        alone = analyze(run("a"), suite(self.go("TestP", "fail"), self.go("TestP/a"), self.go("TestP/b")))
+        self.assertEqual(test_of(alone, "TestP")["notes"], [], "it also failed with every subtest green")
+
+    def test_a_parent_summary_that_changes_with_the_red_subtest_is_no_varying_failure(self):
+        def run(red):
+            text = f"=== RUN   TestP\n    p_test.go:5: 1 of {len(red) + 7} failed\n--- FAIL: TestP (0.00s)"
+            return suite(self.go("TestP", "fail", text), *(self.go(f"TestP/{n}", "fail" if n == red else "pass") for n in ("a", "bb")))
+        result = analyze(run("a"), run("bb"))
+        self.assertEqual(len(test_of(result, "TestP")["messages"]), 2)
+        self.assertNotIn("varying-failure", hints_of(result, "TestP"))
+
+    def test_log_lines_around_a_go_error_are_not_read_for_a_timeout(self):
+        log = "=== RUN   t\n{level: info, msg: poll timed out, retrying}\n    x_test.go:9: got 1, want 2\n--- FAIL: t (0.00s)"
+        self.assertNotIn("timeout", hints_of(analyze(suite(self.go("t", "fail", log)), suite(self.go("t"))), "t"))
+        real = "=== RUN   t\n    x_test.go:9: poll timed out\n--- FAIL: t (0.00s)"
+        self.assertIn("timeout", hints_of(analyze(suite(self.go("t", "fail", real)), suite(self.go("t"))), "t"))
+
+    def test_a_rust_thread_id_does_not_make_two_messages_different(self):
+        def run(thread, line=7):
+            return suite(case("t", "fail", message=f"thread 'main' ({thread}) panicked at src/a.rs:{line}:5"))
+        green = suite(case("t"))
+        self.assertNotIn("varying-failure", hints_of(analyze(run(6876), run(11112), run(2196), green), "t"))
+        other = suite(case("t", "fail", message="thread 'main' (6876) panicked at src/other.rs:7:5"))
+        self.assertIn("varying-failure", hints_of(analyze(run(6876), other, green), "t"))
+
+    def test_the_go_error_is_read_from_the_body_when_the_message_says_only_failed(self):
+        first = "=== RUN   t\n    x_test.go:9: got 1, want 2\n--- FAIL: t (0.00s)"
+        second = "=== RUN   t\n    x_test.go:40: connection refused\n--- FAIL: t (0.00s)"
+        result = analyze(suite(self.go("t", "fail", first)), suite(self.go("t", "fail", second)), suite(self.go("t")))
+        self.assertEqual(test_of(result, "t")["messages"], ["x_test.go:9: got 1, want 2", "x_test.go:40: connection refused"])
+        self.assertIn("varying-failure", hints_of(result, "t"))
+        testify = ("=== RUN   t\n    x_test.go:9: \n\tError Trace:\t/src/x_test.go:9\n\tError:      \tNot equal: \n"
+                   "\t            \texpected: 1\n\t            \tactual  : 2\n\tTest:       \tt\n--- FAIL: t (0.00s)")
+        result = analyze(suite(self.go("t", "fail", testify)), suite(self.go("t")))
+        self.assertEqual(test_of(result, "t")["messages"], ["Not equal: expected: 1 actual : 2"])
+        for body in ("=== RUN   t\n--- FAIL: t (0.00s)", "some log line"):
+            with self.subTest(body=body):
+                result = analyze(suite(self.go("t", "fail", body)), suite(self.go("t")))
+                self.assertEqual(test_of(result, "t")["messages"], ["Failed"])
+
+    def test_runs_that_hold_different_tests_are_flagged(self):
+        def run(start):
+            return suite(case("shared"), *(case(f"t{n}") for n in range(start, start + 19)))
+        warnings = analyze(run(0), run(100))["warnings"]
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("only 1 test is common to the 2 runs of comparable size", warnings[0])
+        self.assertEqual(analyze(run(0), run(5))["warnings"], [])
+
+    def test_the_list_of_new_or_missing_tests_is_capped_without_all(self):
+        files = [self.write(f"{start}.xml", suite(case("red", "fail"), *(case(f"t{n}") for n in range(start, start + 80))))
+                 for start in (0, 100)]
+        report = json.loads(run_cli(*files).stdout)
+        self.assertEqual(report["summary"]["new-or-missing"], 160)
+        self.assertEqual([test["classification"] for test in report["tests"]].count("new-or-missing"), 50)
+        self.assertEqual(report["tests"][0]["name"], "red")
+        self.assertTrue(any("110 more new-or-missing tests are not listed" in warning for warning in report["warnings"]))
+        self.assertLess(list(report).index("warnings"), list(report).index("tests"))
+        self.assertEqual(len(json.loads(run_cli(*files, "--all").stdout)["tests"]), 161)
+
+    def test_an_id_repeated_after_a_pass_is_flagged_as_no_retry(self):
+        repeated = suite(case("repetition 1 of 9"), case("repetition 1 of 9"))
+        result = analyze(repeated, repeated)
+        self.assertTrue(any("listed again after a pass" in warning for warning in result["warnings"]), result["warnings"])
+        retried = suite(case("t", "fail"), case("t"))
+        self.assertEqual(analyze(retried, suite(case("t")))["warnings"], [])
+
+    def test_a_failure_without_a_test_name_still_counts(self):
+        run = suite(case("t"), '<testcase classname="com.X" name=""><error message="BeforeAll failed"/></testcase>',
+                    '<testcase classname="com.Y" name=""/>')
+        result = analyze(run, run)
+        self.assertEqual(class_of(result, "(no name)"), "failing")
+        self.assertEqual(test_of(result, "(no name)")["id"], "com.X::(no name)")
+        self.assertIn("2 testcase elements without a name were ignored", result["warnings"])
+
+    def test_credentials_in_urls_and_json_are_masked(self):
+        for text, leaks in (("connect postgres://admin:hunter2@db/x failed", ["hunter2"]),
+                            ("amqp://u:p/a@ss@host refused", ["p/a", "ss@"]),
+                            ('body {"password": "hunter 2", "user": "kept"}', ["hunter", " 2"]),
+                            ('body {\\"api_key\\":\\"hunter2\\"}', ["hunter2"])):
+            with self.subTest(text=text):
+                message = test_of(simple("pass", "fail", message=text), "t")["messages"][0]
+                for leak in leaks:
+                    self.assertNotIn(leak, message)
+        kept = test_of(simple("pass", "fail", message='{"password": "x", "user": "kept"} at http://host:80/a'), "t")["messages"][0]
+        self.assertIn("kept", kept)
+        self.assertIn("http://host:80/a", kept)
 
 
 if __name__ == "__main__":

@@ -16,8 +16,8 @@ The workflow is written in this skill's own words; nothing is copied from the pa
 - Three or more runs before ranking, and two as the minimum for the script.
 - The hint thresholds: a coefficient of variation of 1.0 with at least one second of spread, the list of round time limits and the 3 percent slack past them, two tests of a class failing in the same runs, at most five named tests for an order hint.
 - Reading differing failure messages as a sign of a race or changing input, and same-count parameter ids that change between runs as unstable ids.
-- Half of a run's executed tests failing, and at least five, as the line for the broken-run warning.
+- Half of a run's executed tests failing, and at least five, as the line for the broken-run warning; fewer shared tests than half the median run as the line for the low-overlap warning.
 - Owner, ticket and expiry date on every quarantine. Fowler suggests a count or time limit; the three fields are this skill's choice.
 - Reading a repeated test id in one report as an in-run retry. Reporters differ, which is why `--by-suite` exists.
 
-The script was run on its synthetic samples and on generated adversarial reports only, not on reports from a real project.
+The script was run on its synthetic samples, on generated adversarial reports and, on 2026-12-27 and 2026-12-28, on CI reports of public projects. Those runs were mostly of different commits, so how often its hints name the right cause on a real flaky test is not measured.

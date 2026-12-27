@@ -35,8 +35,10 @@ workers. Two runs can show that a test flips, not how often, and a hint drawn
 from two or three runs is thin. Warnings mark a run that looks broken and not
 flaky: most executed tests failed, it holds under half the tests of the median
 run, or it has error entries without a classname that no other run has (how
-pytest reports a module it could not collect). The thresholds are
-rules of thumb and each has a flag. Reports are data: failure messages are
+pytest reports a module it could not collect). They also mark runs that share
+few tests, and an id listed again after a pass in one suite, which is no retry.
+The thresholds are rules of thumb; those of the hints have flags. A Go parent
+test that fails only together with a subtest gets a note. Reports are data: failure messages are
 shortened, values that look like credentials are masked, nothing in them is
 obeyed. A report with a DOCTYPE or entity declaration is refused, because
 entity expansion can exhaust memory.
@@ -60,15 +62,24 @@ RESULT_TAGS = {"failure": "fail", "error": "error", "skipped": "skip", "flakyFai
 EARLIER_ATTEMPTS = {"flakyFailure", "flakyError", "rerunFailure", "rerunError"}
 NOT_RUN = {"notrun", "skipped", "disabled", "ignored"}
 ROUND_LIMITS = (5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 600, 900, 1200, 1800, 3600)
-TIMEOUT = re.compile(r"(?i)timed?[_-]?out|\btimed? out\b|deadline[\s_-]?exceeded")
-SECRET = re.compile(r"(?i)((?:token|secret|password|passwd|api[-_]?key|authorization)[-_a-z]*\s*[=:]\s*(?:bearer\s+)?|"
-                    r"\bbearer\s+)(\S+)")
-VOLATILE = re.compile(r"0x[0-9a-fA-F]+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\d+[.:]\d[\d.:]*|\d{5,}")
+# A message may name a timeout in any form except a setting and its value ("ReadTimeout": 5, connect_timeout=10). The text
+# below it is often a log or a diff, so there only the wording of an expired wait counts.
+TIMEOUT_EVENT = re.compile(r"(?i)\btimed[ _-]?out\b|deadline[\s_-]?exceeded|timeout_?(?:error|exception|expired)|timeout\s*>|"
+                           r"exceeded\s+timeout|timeout\s+(?:of\s+\S+\s+(?:\w+\s+)?)?(?:exceeded|expired|reached|waiting|after|while)\b")
+TIMEOUT_NAMED = re.compile(r"(?i)time[_-]?out(?!\w*\\?[\"']?\s*(?:=|:\s*(?:[\d\"'\\]|(?:null|nil|none|true|false)\b)|(?:is|set to)\b))")
+SECRET = re.compile(r"(?i)((?:token|secret|password|passwd|api[-_]?key|authorization)[-_a-z]*(?:\\?[\"'])?\s*[=:]\s*(?:bearer\s+)?|"
+                    r"\bbearer\s+)(\"[^\"]*\"|'[^']*'|\S+)")
+URL_PASSWORD = re.compile(r"(://[^\s/:@]*:)\S+(?=@)")
+VOLATILE = re.compile(r"\(\d+\)(?= panicked)|0x[0-9a-fA-F]+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\d+[.:]\d[\d.:]*|\d{5,}")
+GO_LOCATION = re.compile(r"\S+\.go:\d+: \S")
+NO_NAME = "(no name)"
 MAX_BYTES = 64 * 1024 * 1024
 MESSAGE_LIMIT = 200
 TEXT_LIMIT = 4000
 NAME_LIMIT = 300
 BROKEN_RUN_SHARE, BROKEN_RUN_MIN = 0.5, 5  # rule of thumb: this share of a run failing looks like the run, not the tests
+OVERLAP_SHARE, OVERLAP_MIN = 0.5, 10  # rule of thumb: runs sharing under this part of the median run are not one suite
+MISSING_LIMIT = 50  # new-or-missing tests listed without --all; they are the least urgent class and can be thousands
 SHORT_RUN_SHARE = 0.5  # rule of thumb: a run with under this share of the median run's tests did not run the suite
 
 
@@ -121,7 +132,25 @@ def shorten(text, limit):
 
 def clean(text, limit):
     """Failure text for display: one line, credential-looking values masked, shortened."""
-    return shorten(SECRET.sub(lambda match: match.group(1) + "***", squeeze(text)), limit)
+    text = URL_PASSWORD.sub(lambda match: match.group(1) + "***", squeeze(text))
+    return shorten(SECRET.sub(lambda match: match.group(1) + "***", text), limit)
+
+
+def go_error(text):
+    """The error inside a Go test's output, for gotestsum, whose message attribute only says "Failed"; "" when unclear."""
+    lines = [line.strip() for line in text.splitlines()]
+    start = next((index for index, line in enumerate(lines) if line.startswith("Error:")), None)
+    if start is not None:
+        end = next((index for index in range(start, len(lines)) if lines[index].startswith(("Test:", "--- FAIL"))), len(lines))
+        return squeeze(" ".join(lines[start:end])[len("Error:"):])
+    # The last located line is the best guess at the failure, but only when the output was read to its end.
+    return next((line for line in reversed(lines) if GO_LOCATION.match(line)), "") if len(text) < TEXT_LIMIT else ""
+
+
+def parents_of(name):
+    """TestA/b/c -> TestA, TestA/b: the names Go reports for the tests around a subtest."""
+    parts = name.split("/")
+    return ["/".join(parts[:count]) for count in range(1, len(parts))]
 
 
 def base_of(name):
@@ -145,9 +174,12 @@ def attempts_of(case):
         text = "".join(result["text"])
         first_line = next((line.strip() for line in text.splitlines() if line.strip()), "")
         kind, message = result["attrs"].get("type", ""), result["attrs"].get("message", "") or first_line
+        found = go_error(text) if message == "Failed" else ""
+        if found:
+            message, text = found, ""  # the rest of a Go test's output is its log
         shown = f"{kind}: {message}" if kind and message and kind not in message else message or kind
         return {"outcome": outcome, "time": time, "message": clean(shown, MESSAGE_LIMIT),
-                "timeout": bool(TIMEOUT.search(f"{kind} {message} {text}"))}
+                "timeout": bool(TIMEOUT_NAMED.search(f"{kind} {message}") or TIMEOUT_EVENT.search(f"{kind} {message} {text}"))}
 
     results, attrs = case["results"], case["attrs"]
     attempts = [attempt(RESULT_TAGS[r["tag"]], r, seconds_of(r["attrs"].get("time")))
@@ -196,11 +228,13 @@ def parse_report(data, path):
             state["result"] = None
         elif case is not None and state["depth"] == case["depth"]:
             suite = next((name for _, name in reversed(suites) if name), "")
-            name = squeeze(case["attrs"].get("name", ""))
+            name, attempts = squeeze(case["attrs"].get("name", "")), attempts_of(case)
+            if not name and attempts[-1]["outcome"] in ("fail", "error"):
+                name = NO_NAME  # a failed class-level setup can be written this way; dropping it would hide a red run
             if name:
                 classname = squeeze(case["attrs"].get("classname", ""))
                 cases.append({"classname": classname or suite, "bare": not classname,
-                              "name": name, "suite": suite, "attempts": attempts_of(case)})
+                              "name": name, "suite": suite, "attempts": attempts})
             else:
                 state["unnamed"] += 1
             state["case"] = None
@@ -250,7 +284,7 @@ def build_runs(parsed, groups, by_suite):
 def build_run(reports, paths, by_suite, apart=frozenset()):
     """Several parsed files -> one run: attempts per test, first-seen order, and duplicate bookkeeping."""
     run = {"files": list(paths), "attempts": {}, "order": [], "position": {}, "suites": {}, "entries": 0,
-           "bare_errors": set(), "apart": set(),
+           "bare_errors": set(), "after_pass": set(), "apart": set(),
            "timestamp": next((r["timestamp"] for r in reports if r["timestamp"]), None),
            "unnamed": sum(r["unnamed"] for r in reports)}
     for report in reports:
@@ -264,6 +298,8 @@ def build_run(reports, paths, by_suite, apart=frozenset()):
                 run["attempts"][key] = []
                 run["position"][key] = len(run["order"])
                 run["order"].append(key)
+            elif case["suite"] in run["suites"][key] and run["attempts"][key][-1]["outcome"] == "pass":
+                run["after_pass"].add(key)
             run["attempts"][key].extend(case["attempts"])
             run["suites"].setdefault(key, set()).add(case["suite"])
             run["entries"] += 1
@@ -435,10 +471,18 @@ def analyze(runs, options):
             },
         })
 
+    below = {}  # parent test -> the runs in which one of its subtests failed
+    for record in records:
+        for parent in parents_of(record["key"][-1]):
+            below.setdefault(record["key"][:-1] + (parent,), set()).update(record["failed_runs"])
+
+    def only_with_subtests(record):
+        return bool(record["failed_runs"]) and record["failed_runs"] <= below.get(record["key"], set())
+
     clusters, families = {}, {}
     for record in records:
         key = record["key"]
-        if record["classification"] in ("flaky", "retried-pass") and key[-2]:
+        if record["classification"] in ("flaky", "retried-pass") and key[-2] and not only_with_subtests(record):
             clusters.setdefault((key[:-1], record["failed_runs"]), []).append(key)
         if base_of(key[-1]):
             family = families.setdefault((key[:-1], base_of(key[-1])), [set() for _ in runs])
@@ -450,11 +494,13 @@ def analyze(runs, options):
         key, out, kind = record["key"], record["out"], record["classification"]
         hints = []
         if kind in ("flaky", "retried-pass", "failing"):
-            hints.append(message_hint(record["bad"]))
+            if not only_with_subtests(record):  # a parent's message only sums up which subtests failed
+                hints.append(message_hint(record["bad"]))
             hints.append(timeout_hint(record["bad"], record["passing_times"], options.timeout_slack))
         if kind == "flaky":
             hints.append(order_hint(key, record["states"], runs, options.order_candidates))
-        mates = [other for other in clusters.get((key[:-1], record["failed_runs"]), []) if other != key]
+        cluster = clusters.get((key[:-1], record["failed_runs"]), [])
+        mates = [other for other in cluster if other != key] if key in cluster else []
         if kind in ("flaky", "retried-pass") and len(mates) + 1 >= options.group_min:
             clean_runs = [index for index, state in enumerate(record["states"]) if state == "pass"]
             hints.append(hint(
@@ -478,6 +524,9 @@ def analyze(runs, options):
             out["notes"].append("executed in only one run; one failure cannot tell failing from flaky")
         if len(key) == 3 and (key[1], key[2]) in apart:
             out["notes"].append("the same id sits in several suites of a run with different outcomes; kept apart by suite name")
+        if only_with_subtests(record):
+            out["notes"].append("failed only in runs where one of its subtests failed; read the subtests, this may be no "
+                                "separate defect")
         if kind == "flaky" and out["absent_runs"]:
             out["notes"].append("absent from some runs; check that those runs completed")
 
@@ -486,6 +535,9 @@ def analyze(runs, options):
     counts = {name: sum(1 for r in records if r["classification"] == name) for name in CLASSES}
     listed = CLASSES if options.all else CLASSES[:4]
     tests = [r["out"] for r in records if r["classification"] in listed]
+    unlisted = 0 if options.all else max(0, counts["new-or-missing"] - MISSING_LIMIT)
+    if unlisted:
+        tests = tests[:-unlisted]
     for rank, test in enumerate(tests, start=1):
         test["rank"] = rank
 
@@ -500,8 +552,19 @@ def analyze(runs, options):
     if apart:
         warnings.append(f"test ids in more than one suite of a run with different outcomes: {len(apart)}; they were kept "
                         "apart by suite name, and --by-suite does that for every test")
+    repeated = len(set().union(*(run["after_pass"] for run in runs)))
+    if repeated:
+        warnings.append(f"{repeated} test ids are listed again after a pass inside one suite of a run, which a retry does not "
+                        "do; they may be different tests under one name, and a retried-pass or flaky class on them is uncertain")
+    if unlisted:
+        warnings.append(f"{unlisted} more new-or-missing tests are not listed; --all lists every test")
     sizes = sorted(len(run["attempts"]) for run in runs)
     median = sizes[len(sizes) // 2]
+    whole = [set(run["attempts"]) for run in runs if len(run["attempts"]) >= SHORT_RUN_SHARE * median]  # short runs warn below
+    common = len(set.intersection(*whole))
+    if median >= OVERLAP_MIN and common < OVERLAP_SHARE * median:
+        warnings.append(f"only {common} test{'s are' if common != 1 else ' is'} common to the {len(whole)} runs of comparable size, "
+                        f"where the median run has {median}; the runs may be different shards, configurations or commits, or incomplete")
     run_rows = []
     for index, run in enumerate(runs, start=1):
         states = [run_state(attempts) for attempts in run["attempts"].values()]
@@ -523,8 +586,8 @@ def analyze(runs, options):
     return {
         "runs": run_rows,
         "summary": {"tests": len(records), **counts},
-        "tests": tests,
         "warnings": warnings,
+        "tests": tests,
     }
 
 
@@ -548,7 +611,7 @@ def main(argv=None):
     parser.add_argument("--fail-on", choices=sorted(FAIL_ON), default="any",
                         help="classes that make the exit code 1: any (flaky, retried-pass or failing; default), "
                              "flaky (flaky or retried-pass), failing, none")
-    parser.add_argument("--all", action="store_true", help="list skipped and passing tests as well")
+    parser.add_argument("--all", action="store_true", help=f"list skipped and passing tests as well, and more than {MISSING_LIMIT} new-or-missing ones")
     parser.add_argument("--by-suite", action="store_true",
                         help="make the enclosing suite name part of every test id, for one suite run in several configurations "
                              "(ids with different outcomes in two suites of a run are kept apart without it)")
