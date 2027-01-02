@@ -205,6 +205,35 @@ class ChunkAuditTests(unittest.TestCase):
         right = chunk_audit.shingles("a b c e".split(), 2)  # ab bc ce
         self.assertAlmostEqual(chunk_audit.jaccard(left, right), 2 / 4)
 
+    def test_near_duplicates_match_a_comparison_of_every_pair(self):
+        # Threshold ties (4/5, 2/3), exact copies, empty and very short chunks are all in range.
+        rng = random.Random(7)
+        for vocabulary, threshold, size in ((3, 0.8, 1), (6, 2 / 3, 1), (4, 0.6, 2), (3, 0.5, 3), (5, 1.0, 1), (4, 0.05, 2)):
+            texts = [" ".join(rng.choices("abcdefgh"[:vocabulary], k=rng.randrange(0, 9))) for _ in range(90)]
+            chunks = [chunk(f"c{n}", text=text, doc_id=None, position=None) for n, text in enumerate(texts)]
+            sets = [chunk_audit.shingles(text.split(), size) for text in texts]
+            expected = {
+                f"c{i}, c{j}": f"Jaccard {chunk_audit.jaccard(sets[i], sets[j]):.3f}"
+                for i in range(len(texts)) for j in range(i + 1, len(texts))
+                if texts[i].split() != texts[j].split() and chunk_audit.jaccard(sets[i], sets[j]) >= threshold
+            }
+            report = audit(chunks, near_dup_threshold=threshold, shingle_size=size)
+            found = {item["where"]: item["message"].split(" over ")[0]
+                     for item in report["findings"] if item["id"] == "RAG-CHUNK-008"}
+            with self.subTest(vocabulary=vocabulary, threshold=threshold, size=size):
+                self.assertTrue(expected)
+                self.assertEqual(found, expected)
+
+    def test_near_duplicates_are_checked_by_default_in_a_large_index(self):
+        rng = random.Random(11)
+        vocabulary = [f"word{n}" for n in range(3000)]
+        footer = " Contact support for help with this page or open a ticket."
+        texts = [" ".join(rng.choices(vocabulary, k=40)) + footer for _ in range(6000)]
+        texts[5999] = texts[10].replace(texts[10].split()[20], "changed", 1)
+        report = audit([chunk(f"c{n}", text=text, doc_id=None, position=None) for n, text in enumerate(texts)])
+        self.assertTrue(report["summary"]["near_duplicates_checked"])
+        self.assertEqual([i["where"] for i in report["findings"] if i["id"] == "RAG-CHUNK-008"], ["c10, c5999"])
+
     def test_near_duplicate_check_is_skipped_above_limit(self):
         report = audit([chunk("a"), chunk("b", text=SENTENCE.replace("company", "firm"), position=1)], near_dup_max_chunks=1)
         skipped = [item for item in report["findings"] if item["id"] == "RAG-CHUNK-008"]

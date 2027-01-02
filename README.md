@@ -78,7 +78,7 @@ Both read this repository as it is and let you pick skills or packs for Claude C
 | `AGENTS.md` working agreement | ~352 tokens | nothing |
 | Router mode: one skill that finds the rest | ~70 tokens | the router (~651) plus the one skill it picks |
 | Essentials pack, 6 skills | ~377 tokens | one skill, ~536 tokens typical, ~666 at most |
-| RAG pack, 6 skills | ~434 tokens | one skill, ~912 tokens typical, ~931 at most |
+| RAG pack, 6 skills | ~434 tokens | one skill, ~912 tokens typical, ~943 at most |
 | Ops pack, 7 skills | ~528 tokens | one skill, ~933 tokens typical, ~994 at most |
 | Evidence pack, 7 skills | ~482 tokens | one skill, ~691 tokens typical, ~777 at most |
 | Web pack, 2 skills | ~148 tokens | one skill, ~978 tokens typical, ~983 at most |

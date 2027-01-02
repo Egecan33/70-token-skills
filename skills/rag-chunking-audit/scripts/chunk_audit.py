@@ -27,8 +27,8 @@ What it does not check
 - It counts words, not model tokens, and knows nothing about any tokenizer.
 - The boundary checks are heuristics for prose and markdown. Other formats
   (HTML, PDF text, source code) will produce false positives.
-- Near-duplicate detection compares every pair, so it is skipped above
-  --near-dup-max-chunks.
+- Near-duplicate detection is exact, but a low threshold on a large index
+  takes long; it is skipped above --near-dup-max-chunks.
 - It cannot tell whether a chunking is good. Only a retrieval evaluation on
   labeled queries can do that.
 
@@ -134,6 +134,39 @@ def jaccard(left: frozenset, right: frozenset) -> float:
     if not left or not right:
         return 0.0
     return len(left & right) / len(left | right)
+
+
+def near_duplicate_pairs(sets: list[frozenset], threshold: float) -> list[tuple[int, int, float]]:
+    """Every pair (i, j, score), i < j, whose Jaccard similarity reaches the threshold.
+
+    Gives the same pairs as comparing all of them. Two sets that reach the
+    threshold share at least threshold * size shingles of either one, so when
+    shingles are ordered from rare to common they must share one within the
+    first size - ceil(threshold * size) + 1. Only pairs that do are compared.
+    """
+    frequency: dict[tuple, int] = {}
+    for items in sets:
+        for item in items:
+            frequency[item] = frequency.get(item, 0) + 1
+    pairs = []
+    seen: dict[tuple, list[int]] = {}
+    for right, items in enumerate(sets):
+        # The small tolerance keeps exact ties such as 4/5 at threshold 0.8.
+        needed = max(1, math.ceil(threshold * len(items) - 1e-9))
+        candidates: set[int] = set()
+        for item in sorted(items, key=lambda entry: (frequency[entry], entry))[: len(items) - needed + 1]:
+            if frequency[item] > 1:  # a shingle found in one chunk cannot link two
+                earlier = seen.setdefault(item, [])
+                candidates.update(earlier)
+                earlier.append(right)
+        for left in sorted(candidates):
+            small, large = sorted((len(sets[left]), len(items)))
+            if small + 1e-9 < threshold * large:
+                continue
+            score = jaccard(sets[left], items)
+            if score >= threshold:
+                pairs.append((left, right, score))
+    return pairs
 
 
 def suffix_prefix_overlap(first: list[str], second: list[str]) -> int:
@@ -261,7 +294,7 @@ def audit(
     near_dup_threshold: float = 0.8,
     shingle_size: int = 3,
     max_overlap_ratio: float = 0.5,
-    near_dup_max_chunks: int = 2000,
+    near_dup_max_chunks: int = 50000,
 ) -> dict:
     findings: list[dict] = []
     words = {chunk["id"]: chunk["text"].split() for chunk in chunks}
@@ -319,13 +352,8 @@ def audit(
     for chunk in chunks:
         digest = hashlib.sha256(normalize(chunk["text"]).encode("utf-8")).hexdigest()
         by_hash.setdefault(digest, []).append(chunk["id"])
-    exact_pairs: set[tuple[str, str]] = set()
     for ids in by_hash.values():
         if len(ids) > 1:
-            for left in ids:
-                for right in ids:
-                    if left < right:
-                        exact_pairs.add((left, right))
             findings.append(finding(
                 "RAG-CHUNK-007", "medium", ", ".join(ids),
                 f"{len(ids)} chunks have identical text after normalization",
@@ -334,15 +362,14 @@ def audit(
 
     near_dup_checked = len(chunks) <= near_dup_max_chunks
     if near_dup_checked:
-        sets = {chunk["id"]: shingles([w.casefold() for w in words[chunk["id"]]], shingle_size) for chunk in chunks}
-        ids = [chunk["id"] for chunk in chunks]
-        for i, left in enumerate(ids):
-            for right in ids[i + 1 :]:
-                pair = (left, right) if left < right else (right, left)
-                if pair in exact_pairs:
-                    continue
-                score = jaccard(sets[left], sets[right])
-                if score >= near_dup_threshold:
+        # Identical chunks are compared once, then every copy is reported.
+        copies = list(by_hash.values())
+        sets = [shingles([w.casefold() for w in words[ids[0]]], shingle_size) for ids in copies]
+        order = {chunk["id"]: index for index, chunk in enumerate(chunks)}
+        for first, second, score in near_duplicate_pairs(sets, near_dup_threshold):
+            for one in copies[first]:
+                for other in copies[second]:
+                    left, right = sorted((one, other), key=order.__getitem__)
                     findings.append(finding(
                         "RAG-CHUNK-008", "medium", f"{left}, {right}",
                         f"Jaccard {score:.3f} over {shingle_size}-word shingles, at or above {near_dup_threshold}",
@@ -352,7 +379,7 @@ def audit(
         findings.append(finding(
             "RAG-CHUNK-008", "info", "corpus",
             f"near-duplicate check skipped: {len(chunks)} chunks exceed --near-dup-max-chunks {near_dup_max_chunks}",
-            "Audit a sample, or raise --near-dup-max-chunks and accept the quadratic run time.",
+            "Audit a sample, or raise --near-dup-max-chunks and accept a longer run.",
         ))
 
     by_doc: dict[str, list[dict]] = {}
@@ -420,8 +447,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--shingle-size", type=int, default=3, help="words per shingle (default 3)")
     parser.add_argument("--max-overlap-ratio", type=float, default=0.5,
                         help="flag adjacent overlap above this share of the shorter chunk (default 0.5)")
-    parser.add_argument("--near-dup-max-chunks", type=int, default=2000,
-                        help="skip the pairwise near-duplicate check above this many chunks (default 2000)")
+    parser.add_argument("--near-dup-max-chunks", type=int, default=50000,
+                        help="skip the near-duplicate check above this many chunks (default 50000)")
     parser.add_argument("--fail-on", choices=["high", "medium", "low", "info"], default="high",
                         help="exit 1 when a finding has this severity or higher (default high)")
     return parser

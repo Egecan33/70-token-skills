@@ -10,7 +10,7 @@ Checked 2026-12-05 on macOS with Python 3.11.5, Claude Code 2.1.331 and Codex 0.
 | Evidence-pack fixtures | `python3 scripts/check_fixture.py` | Passed: 7 synthetic teaching cases |
 | Context budget | `python3 scripts/context_budget.py --check` | README table matches the files. Token figures are characters divided by four |
 | Routing eval | `python3 scripts/eval_routing.py --check` | At or above every floor in `evals/routing/thresholds.json` |
-| Unit tests | `python3 -m unittest discover -s tests` | 615 passed: package 38, tooling 47, RAG scripts 93, ops scripts 95, memory script 33, studio script 43, behavior graders 29, migration script 41, accessibility script 58, flaky-test script 80, headers script 58 |
+| Unit tests | `python3 -m unittest discover -s tests` | 617 passed: package 38, tooling 47, RAG scripts 95, ops scripts 95, memory script 33, studio script 43, behavior graders 29, migration script 41, accessibility script 58, flaky-test script 80, headers script 58 |
 | Workflow self-check | `workflow_lint.py .github/workflows/validate.yml` | 0 findings |
 | GitHub Actions | `.github/workflows/validate.yml` | Passes on Python 3.10 and 3.13 |
 
@@ -53,6 +53,20 @@ Fusing BM25 with a title-only ranker on SciFact lowered nDCG@10 by 0.137 (interv
 **Citation checker** on SciFact claims against their gold abstracts: planted errors caught 300/300 (quote from another document), 300/300 (one word changed), 300/300 (missing citation), 300/300 (unknown citation), 266/266 (changed number). On 300 faithful answers, 31 were flagged for a number that is in fact absent from the cited abstract. Retyped quotes with typographic characters were wrongly flagged 13 of 13 times before a fix and 0 of 13 after.
 
 **Chunk audit** on the Prometheus documentation (30 documents, 80,658 words): code blocks cut across chunks found 484 of 484 (236 before a fix) with no false reports; 31 of 31 planted duplicates found.
+
+**Near duplicates at index size** (2027-01-02, Python 3.11.5 on a laptop). The pairwise comparison was replaced by an index that compares only chunks sharing a rare shingle, and the default limit rose from 2,000 to 50,000 chunks. Input: 4,451 distinct Markdown files from locally installed npm packages, cut into 48,966 chunks by this repository's structure-aware chunker; the files are not published here, so these figures cannot be rerun from the repository.
+
+| Chunks | Threshold | Pairs | Audit before (CPU) | Audit after (CPU) |
+| ---: | ---: | ---: | ---: | ---: |
+| 2,000 | 0.8 | 87 | 7.4 s | 0.1 s |
+| 5,000 | 0.8 | 3,737 | 56.5 s | 0.7 s |
+| 5,000 | 0.6 | 9,347 | 57.3 s | 0.9 s |
+| 48,966 | 0.8 | 62,033 | not run | 6.1 s |
+| 48,966 | 0.6 | 161,710 | not run | 9.1 s |
+
+- Where both versions ran, the pairs and their scores were identical. A unit test makes the same comparison on random small chunks, including exact threshold ties.
+- On the 400-chunk task of round two below, a threshold of 0.8 or 0.7 finds two of the four planted near-duplicate pairs and 0.6 finds all four, with no other pair reported. The skill used to suggest 0.7 and now suggests 0.6. That is four pairs in one synthetic corpus.
+- Limits: every pair is a separate finding, so a corpus full of repeated boilerplate gives a very long report. The pairs above were counted, not read. Thresholds below 0.5 were not timed on a large input.
 
 **Failure triage** on 300 SciFact records from the real retrieval run matched an independent computation. No generator model ran, so the reader-side stages were exercised only by unit tests.
 
